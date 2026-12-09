@@ -96,6 +96,9 @@ nav button.on{color:var(--free);font-weight:600}
   <div class="opts" id="fieldOpts"></div>
   <h2>Stekkertypes</h2>
   <div class="opts" id="connOpts"></div>
+  <h2>Proxy-adres (Cloudflare Worker)</h2>
+  <div class="row"><input type="text" id="proxy" placeholder="https://laadpaal-proxy.jouwnaam.workers.dev" inputmode="url" autocapitalize="off" spellcheck="false"><button type="button" id="proxyTest" class="pri">Opslaan &amp; test</button></div>
+  <p class="note" id="proxyNote">Nodig omdat NDW geen verzoeken direct vanuit een webpagina toestaat.</p>
   <h2>Kaartstijl</h2>
   <div class="row"><select id="tiles" style="flex:1">
     <option value="osm">OpenStreetMap</option>
@@ -122,8 +125,8 @@ nav button.on{color:var(--free);font-weight:600}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
-const API = 'https://dotnl.ndw.nu/api/rest/geojson/dynamic-road-status/charge-point-data/v1/features?bbox=';
-const TARIFFS = 'https://opendata.ndw.nu/charging_point_tariffs_ocpi.json.gz';
+const DIRECT_API = 'https://dotnl.ndw.nu/api/rest/geojson/dynamic-road-status/charge-point-data/v1/features?bbox=';
+const DIRECT_TARIFFS = 'https://opendata.ndw.nu/charging_point_tariffs_ocpi.json.gz';
 const PDOK = 'https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?rows=1&q=';
 const POLL_MS = 60000, MIN_ZOOM = 12;
 const $ = id => document.getElementById(id);
@@ -146,6 +149,10 @@ const FMT = {SOCKET:'stopcontact', CABLE:'vaste kabel'};
 const defFields = Object.fromEntries(FIELDS.map(([k,,d]) => [k, !!d]));
 let cfg = Object.assign({fields: defFields, onlyFree: false, dcOnly: false, minKw: 0, conns: {IEC_62196_T2:1,IEC_62196_T2_COMBO:1,CHADEMO:1,other:1}, tiles: 'osm', nBusy: false, nSound: true}, load('lp_cfg', {}));
 cfg.fields = Object.assign({}, defFields, cfg.fields);
+try { const qp = new URLSearchParams(location.search).get('proxy'); if (qp) { cfg.proxy = qp; save('lp_cfg', cfg); history.replaceState(null, '', location.pathname) } } catch {}
+const proxyBase = () => (cfg.proxy || '').trim().replace(/\/+$/, '');
+const API_URL = () => proxyBase() ? proxyBase() + '/features?bbox=' : DIRECT_API;
+const TARIFF_URL = () => proxyBase() ? proxyBase() + '/tariffs' : DIRECT_TARIFFS;
 let favs = load('lp_favs', []);
 let last = load('lp_last', {});
 let map = null, layer = null, tileLayer = null;
@@ -171,7 +178,8 @@ function norm(f) {
 const nameOf = o => (o.address || 'Laadpunt') + (o.operator ? ' · ' + o.operator : '');
 
 async function getBox(w, s, e, n) {
-  const r = await fetch(API + [w, s, e, n].map(x => x.toFixed(6)).join(','), {cache: 'no-store'});
+  let r;
+  try { r = await fetch(API_URL() + [w, s, e, n].map(x => x.toFixed(6)).join(','), {cache: 'no-store'}) } catch { throw new Error(proxyBase() ? 'proxy niet bereikbaar, controleer het adres bij Instellingen' : 'stel eerst je proxy-adres in bij Instellingen') }
   if (!r.ok) throw new Error(r.status === 429 ? 'te veel verzoeken, even wachten' : 'NDW gaf fout ' + r.status);
   return ((await r.json()).features || []).map(norm);
 }
@@ -188,7 +196,7 @@ async function loadTariffs() {
   if (tariffIdx || tariffLoading) return tariffLoading;
   tariffLoading = (async () => {
     setStatus('Tarieven downloaden…');
-    const r = await fetch(TARIFFS);
+    const r = await fetch(TARIFF_URL());
     if (!r.ok) throw new Error('tarieven ' + r.status);
     let buf = new Uint8Array(await r.arrayBuffer());
     if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
@@ -394,6 +402,14 @@ document.addEventListener('change', e => {
   saveCfg(); renderAll();
 });
 document.querySelectorAll('[data-f]').forEach(el => el.type === 'checkbox' ? el.checked = !!cfg[el.dataset.f] : el.value = String(cfg[el.dataset.f]));
+$('proxy').value = cfg.proxy || '';
+$('proxyTest').addEventListener('click', async () => {
+  let v = $('proxy').value.trim(); if (v && !/^https?:\/\//.test(v)) v = 'https://' + v;
+  cfg.proxy = v; $('proxy').value = v; saveCfg();
+  $('proxyNote').textContent = 'Testen…';
+  try { const n = (await getBox(5.12, 52.09, 5.13, 52.095)).length; $('proxyNote').textContent = '✓ Werkt! ' + n + ' laadlocaties gevonden in de test.'; refreshAll() }
+  catch (e) { $('proxyNote').innerHTML = '<span class="err">' + esc(e.message) + '</span>' }
+});
 $('tiles').value = cfg.tiles; $('nBusy').checked = cfg.nBusy; $('nSound').checked = cfg.nSound;
 
 /* ---------- navigatie, zoeken ---------- */
