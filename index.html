@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Laadpaal Alarm</title>
+<meta name="theme-color" content="#0b3d2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Laadpaal">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f6f4,#0d1512);--card:light-dark(#fff,#16221d);--ink:light-dark(#10201a,#e7f0ec);--mute:light-dark(#5b6d66,#93a69e);--line:light-dark(#dbe4df,#24352e);--free:#14a36b;--busy:#d6473b;--unk:#9aa5a0;--brand:#0b3d2e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{background:var(--brand);color:#fff;padding:18px 16px 14px}
+header h1{margin:0;font-size:22px}
+header p{margin:2px 0 0;font-size:13px;opacity:.8}
+main{max-width:640px;margin:0 auto;padding:12px}
+section{margin-bottom:18px}
+h2{font-size:15px;margin:10px 4px 8px;color:var(--mute);font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+input{flex:1 1 200px;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+button{font:inherit;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.pri{background:var(--brand);color:#fff;border-color:var(--brand)}
+button:focus-visible,input:focus-visible{outline:3px solid #4fc596;outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px;display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
+.dot{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:15px;line-height:1}
+.dot small{font-size:10px;font-weight:500;opacity:.9}
+.free{background:var(--free)}.busy{background:var(--busy)}.unk{background:var(--unk)}
+.t{font-weight:600}.s{font-size:13px;color:var(--mute)}
+.star{font-size:22px;border:0;background:none;width:44px;padding:0;color:#e0a800}
+.note{font-size:13px;color:var(--mute);padding:4px}
+.bar{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));background:var(--free);color:#fff;padding:14px;border-radius:14px;font-weight:600;box-shadow:0 6px 20px #0004;display:none}
+.err{color:var(--busy)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header><h1>⚡ Laadpaal Alarm</h1><p>Live status van openbare laadpalen · data: NDW / DOT-NL</p></header>
+<main>
+  <div class="bar">
+    <span id="status" class="s">Nog niet gecontroleerd</span>
+    <span class="row">
+      <button id="notif">Meldingen aan</button>
+      <button id="refresh" class="pri">Ververs</button>
+    </span>
+  </div>
+
+  <section>
+    <h2>Mijn favorieten</h2>
+    <div id="favs"></div>
+  </section>
+
+  <section>
+    <h2>Laadpalen zoeken</h2>
+    <form id="sf" class="row">
+      <input id="q" placeholder="Adres of straat + plaats" autocomplete="street-address">
+      <button class="pri">Zoek</button>
+      <button type="button" id="gps">📍 Hier</button>
+    </form>
+    <p class="note" id="snote">Zoekt laadpalen binnen ~400 m. Tik ☆ om een favoriet te maken.</p>
+    <div id="results"></div>
+  </section>
+
+  <p class="note">Houd de app open (scherm blijft aan) om meldingen te krijgen: er wordt elke minuut gecontroleerd. Je krijgt een melding zodra een favoriet van "bezet" naar "vrij" gaat.</p>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const API = 'https://dotnl.ndw.nu/api/rest/geojson/dynamic-road-status/charge-point-data/v1/features?bbox=';
+const PDOK = 'https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?rows=1&q=';
+const POLL_MS = 60000;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} };
+
+let favs = load('lp_favs', []);          // [{id,name,lon,lat}]
+let last = load('lp_last', {});          // id -> {a,t,upd}
+let results = [];
+let swReg = null;
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => swReg = r).catch(() => {});
+
+function summarize(f) {
+  const av = f.properties.availabilities || [];
+  const a = av.reduce((s, x) => s + (x.available || 0), 0);
+  const t = av.reduce((s, x) => s + (x.total || 0), 0);
+  const kw = Math.max(0, ...av.map(x => x.power_max || 0)) / 1000;
+  const types = [...new Set(av.map(x => x.connector_type))].map(c => ({IEC_62196_T2:'Type 2',IEC_62196_T2_COMBO:'CCS',CHADEMO:'CHAdeMO'}[c] || c)).join(', ');
+  return {a, t, kw, types, upd: f.properties.last_updated};
+}
+
+async function getBox(lon, lat, dLon, dLat) {
+  const bbox = [lon - dLon, lat - dLat, lon + dLon, lat + dLat].map(n => n.toFixed(6)).join(',');
+  const r = await fetch(API + bbox, {cache: 'no-store'});
+  if (!r.ok) throw new Error('NDW gaf fout ' + r.status);
+  const j = await r.json();
+  return j.features || [];
+}
+
+function dist(lon1, lat1, lon2, lat2) {
+  const k = Math.PI / 180, x = (lon2 - lon1) * k * Math.cos((lat1 + lat2) / 2 * k), y = (lat2 - lat1) * k;
+  return Math.round(Math.sqrt(x * x + y * y) * 6371000);
+}
+
+function ago(iso) {
+  if (!iso) return '';
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  return m < 1 ? 'zojuist' : m < 60 ? m + ' min geleden' : m < 1440 ? Math.round(m / 60) + ' uur geleden' : Math.round(m / 1440) + ' dag(en) geleden';
+}
+
+function cardHTML(id, name, info, extra, isFav) {
+  const cls = info == null ? 'unk' : info.a > 0 ? 'free' : 'busy';
+  const big = info == null ? '?' : info.a + '<small>/' + info.t + '</small>';
+  const sub = info == null ? 'Status onbekend' :
+    (info.a > 0 ? info.a + ' vrij' : 'Bezet') + ' · ' + esc(info.types) + (info.kw ? ' · ' + info.kw + ' kW' : '') + ' · ' + ago(info.upd);
+  return `<div class="card"><div class="dot ${cls}">${big}</div>
+    <div><div class="t">${esc(name)}</div><div class="s">${sub}${extra ? ' · ' + esc(extra) : ''}</div></div>
+    <button class="star" data-id="${esc(id)}" aria-label="${isFav ? 'Verwijder favoriet' : 'Maak favoriet'}">${isFav ? '★' : '☆'}</button></div>`;
+}
+
+function renderFavs() {
+  $('favs').innerHTML = favs.length ? favs.map(f => cardHTML(f.id, f.name, last[f.id], '', true)).join('')
+    : '<p class="note">Nog geen favorieten. Zoek hieronder een laadpaal en tik ☆.</p>';
+}
+
+function renderResults(origin) {
+  $('results').innerHTML = results.map(f => {
+    const [lon, lat] = f.geometry.coordinates;
+    const d = origin ? dist(origin[0], origin[1], lon, lat) + ' m' : '';
+    return cardHTML(f.id, f.properties.address + ' (' + (f.properties.operator_name || f.properties.cpo_id) + ')', summarize(f), d, favs.some(x => x.id === f.id));
+  }).join('');
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('.star'); if (!b) return;
+  const id = b.dataset.id, i = favs.findIndex(f => f.id === id);
+  if (i >= 0) favs.splice(i, 1);
+  else {
+    const f = results.find(r => r.id === id); if (!f) return;
+    favs.push({id, name: f.properties.address + ' (' + (f.properties.operator_name || f.properties.cpo_id) + ')', lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1]});
+    last[id] = summarize(f);
+  }
+  save('lp_favs', favs); save('lp_last', last); renderFavs(); renderResults(window._origin);
+});
+
+async function searchAt(lon, lat) {
+  window._origin = [lon, lat];
+  $('snote').textContent = 'Laadpalen ophalen…';
+  try {
+    const feats = await getBox(lon, lat, 0.006, 0.0036);
+    results = feats.sort((a, b) => dist(lon, lat, ...a.geometry.coordinates) - dist(lon, lat, ...b.geometry.coordinates)).slice(0, 30);
+    $('snote').textContent = results.length ? results.length + ' laadlocaties gevonden. Tik ☆ om te volgen.' : 'Geen openbare laadpalen gevonden binnen ~400 m.';
+    renderResults(window._origin);
+  } catch (err) {
+    $('snote').innerHTML = '<span class="err">Kon de laadpaaldata niet ophalen (' + esc(err.message) + ').</span>';
+  }
+}
+
+$('sf').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('q').value.trim(); if (!q) return;
+  $('snote').textContent = 'Adres zoeken…';
+  try {
+    const r = await fetch(PDOK + encodeURIComponent(q));
+    const doc = (await r.json()).response.docs[0];
+    if (!doc) { $('snote').textContent = 'Adres niet gevonden. Probeer straat + plaats.'; return; }
+    const m = doc.centroide_ll.match(/POINT\(([\d.]+) ([\d.]+)\)/);
+    $('q').value = doc.weergavenaam;
+    searchAt(+m[1], +m[2]);
+  } catch { $('snote').innerHTML = '<span class="err">Adres zoeken mislukt.</span>'; }
+});
+
+$('gps').addEventListener('click', () => {
+  if (!navigator.geolocation) return;
+  $('snote').textContent = 'Locatie bepalen…';
+  navigator.geolocation.getCurrentPosition(p => searchAt(p.coords.longitude, p.coords.latitude),
+    () => $('snote').innerHTML = '<span class="err">Geen toegang tot je locatie.</span>', {enableHighAccuracy: true, timeout: 15000});
+});
+
+async function notify(title, body) {
+  const t = $('toast'); t.textContent = title + ' — ' + body; t.style.display = 'block';
+  setTimeout(() => t.style.display = 'none', 8000);
+  try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]) } catch {}
+  try { beep() } catch {}
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const opts = {body, icon: 'icon.png', tag: 'lp-' + title, renotify: true};
+  try { if (swReg) return await swReg.showNotification(title, opts) } catch {}
+  try { new Notification(title, opts) } catch {}
+}
+
+let ac;
+function beep() {
+  ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+  [0, .25, .5].forEach(d => { const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = 880; g.gain.value = .15; o.connect(g).connect(ac.destination);
+    o.start(ac.currentTime + d); o.stop(ac.currentTime + d + .15) });
+}
+
+async function check() {
+  if (!favs.length) { $('status').textContent = 'Voeg favorieten toe om te volgen'; renderFavs(); return; }
+  $('status').textContent = 'Controleren…';
+  let ok = 0;
+  for (const f of favs) {
+    try {
+      const feats = await getBox(f.lon, f.lat, 0.0008, 0.0005);
+      const hit = feats.find(x => x.id === f.id); if (!hit) continue;
+      const now = summarize(hit), prev = last[f.id];
+      if (prev && prev.a === 0 && now.a > 0) notify('Laadpaal vrij!', f.name + ': ' + now.a + ' van ' + now.t + ' vrij');
+      last[f.id] = now; ok++;
+    } catch {}
+  }
+  save('lp_last', last); renderFavs();
+  const tm = new Date().toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});
+  $('status').innerHTML = ok ? 'Gecontroleerd om ' + tm + ' · elke minuut' : '<span class="err">Controle mislukt om ' + tm + '</span>';
+}
+
+$('refresh').addEventListener('click', check);
+$('notif').addEventListener('click', async () => {
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume() } catch {}
+  if ('Notification' in window) {
+    const p = await Notification.requestPermission();
+    $('notif').textContent = p === 'granted' ? 'Meldingen aan ✓' : 'Meldingen geweigerd';
+    if (p === 'granted') notify('Test', 'Zo ziet een melding eruit');
+  } else {
+    $('notif').textContent = 'Alleen geluid/trillen';
+    $('snote').textContent = 'Op iPhone: zet de app eerst op je beginscherm (Deel → Zet op beginscherm) en open hem daar.';
+  }
+});
+if ('Notification' in window && Notification.permission === 'granted') $('notif').textContent = 'Meldingen aan ✓';
+
+let lock;
+async function keepAwake() { try { lock = await navigator.wakeLock?.request('screen') } catch {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); check() } });
+
+renderFavs(); keepAwake(); check();
+setInterval(check, POLL_MS);
+}
+</script>
+</body>
+</html>
