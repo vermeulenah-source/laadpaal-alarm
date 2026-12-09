@@ -88,7 +88,7 @@ nav button.on{color:var(--free);font-weight:600}
 <section class="view" id="v-favs">
   <h2>Mijn favorieten</h2>
   <div id="favs"></div>
-  <p class="note">Houd de app open: elke minuut wordt gecontroleerd. Gaat een favoriet van bezet naar vrij, dan krijg je een melding, trilling en geluid.</p>
+  <p class="note">Met pushmeldingen aan (🔔) controleert je Worker elke minuut, ook als de app dicht is. Gaat een favoriet van bezet naar vrij, dan krijg je een melding.</p>
 </section>
 
 <!-- INSTELLINGEN -->
@@ -113,6 +113,7 @@ nav button.on{color:var(--free);font-weight:600}
     <label><input type="checkbox" id="nBusy">Ook melden als een favoriet bezet raakt</label>
     <label><input type="checkbox" id="nSound">Geluid bij melding</label>
   </div>
+  <p class="note" id="pushNote"></p>
   <p class="note">Bron: NDW / DOT-NL open data (gratis, live). Tarieven komen uit het landelijke OCPI-tarievenbestand; dat is een grote download en wordt alleen geladen als je "Tarief" aanzet. Kaart: © OpenStreetMap-bijdragers, © Esri.</p>
 </section>
 </main>
@@ -160,6 +161,30 @@ let last = load('lp_last', {});
 let map = null, layer = null, tileLayer = null;
 let inView = [], byId = new Map(), userPos = null, tariffIdx = null, tariffLoading = null, swReg = null;
 const saveCfg = () => save('lp_cfg', cfg);
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0));
+async function pushSync(test) {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+    if (!proxyBase()) throw new Error('stel eerst je proxy-adres in');
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error('niet ondersteund; open de app vanaf je beginscherm');
+    const reg = await navigator.serviceWorker.ready;
+    let s = await reg.pushManager.getSubscription();
+    if (!s) {
+      const v = await (await fetch(proxyBase() + '/vapid')).json();
+      if (!v.key) throw new Error(v.error || 'geen sleutel van de Worker');
+      s = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: unb64u(v.key)});
+    }
+    const r = await fetch(proxyBase() + '/subscribe', {method: 'POST', body: JSON.stringify({sub: s.toJSON(), favs, nBusy: cfg.nBusy, test: !!test})});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'fout ' + r.status);
+    cfg.pushOn = true; saveCfg(); showPush();
+    return true;
+  } catch (e) { cfg.pushOn = false; saveCfg(); showPush('Pushmeldingen: ' + e.message); return false }
+}
+function showPush(err) {
+  const el = document.getElementById('pushNote'); if (!el) return;
+  el.innerHTML = err ? '<span class="err">' + esc(err) + '</span>' : cfg.pushOn ? '✓ Pushmeldingen staan aan: je krijgt ook een melding als de app dicht is.' : 'Pushmeldingen staan uit. Tik op 🔔 bovenin om ze aan te zetten.';
+}
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => swReg = r).catch(() => {});
 
@@ -353,6 +378,7 @@ document.addEventListener('click', e => {
   if (i >= 0) favs.splice(i, 1);
   else { const o = byId.get(id) || last[id]; if (!o) return; favs.push({id, name: nameOf(o), lon: o.lon, lat: o.lat}); last[id] = o }
   save('lp_favs', favs); save('lp_last', last);
+  if (cfg.pushOn) pushSync();
   if (map) map.closePopup();
   renderAll();
 });
@@ -363,12 +389,12 @@ function beep() {
   [0, .25, .5].forEach(d => { const o = ac.createOscillator(), g = ac.createGain();
     o.frequency.value = 880; g.gain.value = .15; o.connect(g).connect(ac.destination); o.start(ac.currentTime + d); o.stop(ac.currentTime + d + .15) });
 }
-async function notify(title, body) {
+async function notify(title, body, force) {
   const t = $('toast'); t.textContent = title + ' — ' + body; t.style.display = 'block';
   setTimeout(() => t.style.display = 'none', 8000);
   try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]) } catch {}
   if (cfg.nSound) try { beep() } catch {}
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (!('Notification' in window) || Notification.permission !== 'granted' || (cfg.pushOn && !force)) return;
   const opts = {body, icon: 'icon.png', tag: 'lp-' + body, renotify: true};
   try { if (swReg) return await swReg.showNotification(title, opts) } catch {}
   try { new Notification(title, opts) } catch {}
@@ -403,7 +429,7 @@ document.addEventListener('change', e => {
   else if (el.dataset.conn) cfg.conns[el.dataset.conn] = el.checked ? 1 : 0;
   else if (el.dataset.f) cfg[el.dataset.f] = el.type === 'checkbox' ? el.checked : el.value;
   else if (el.id === 'tiles') { cfg.tiles = el.value; setTiles() }
-  else if (el.id === 'nBusy' || el.id === 'nSound') cfg[el.id] = el.checked;
+  else if (el.id === 'nBusy' || el.id === 'nSound') { cfg[el.id] = el.checked; if (cfg.pushOn) setTimeout(pushSync) }
   else return;
   saveCfg(); renderAll();
 });
@@ -452,10 +478,13 @@ $('gps').addEventListener('click', () => {
 $('refresh').addEventListener('click', refreshAll);
 $('notif').addEventListener('click', async () => {
   try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume() } catch {}
-  if (!('Notification' in window)) { setStatus('Meldingen: zet de app eerst op je beginscherm', true); return }
+  if (!('Notification' in window)) { setStatus('Meldingen: zet de app eerst op je beginscherm en open hem daar', true); return }
   const p = await Notification.requestPermission();
   $('notif').textContent = p === 'granted' ? '🔔✓' : '🔕';
-  if (p === 'granted') notify('Test', 'Zo ziet een melding eruit');
+  if (p !== 'granted') return;
+  setStatus('Pushmeldingen instellen…');
+  if (await pushSync(true)) setStatus('Pushmeldingen aan · testmelding verstuurd');
+  else { notify('Test', 'Zo ziet een melding eruit', true); setStatus('Alleen meldingen terwijl de app open is (zie Instellingen)', true) }
 });
 if ('Notification' in window && Notification.permission === 'granted') $('notif').textContent = '🔔✓';
 
@@ -463,7 +492,8 @@ async function keepAwake() { try { await navigator.wakeLock?.request('screen') }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); refreshAll() } });
 
 if (cfg.fields.tariff) loadTariffs();
-renderFavs(); initMap(); keepAwake(); check();
+renderFavs(); showPush(); initMap(); keepAwake(); check();
+if (cfg.pushOn) pushSync();
 setInterval(refreshAll, POLL_MS);
 }
 </script>
