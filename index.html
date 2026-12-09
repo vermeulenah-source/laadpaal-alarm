@@ -9,237 +9,440 @@
 <meta name="apple-mobile-web-app-title" content="Laadpaal">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f3f6f4,#0d1512);--card:light-dark(#fff,#16221d);--ink:light-dark(#10201a,#e7f0ec);--mute:light-dark(#5b6d66,#93a69e);--line:light-dark(#dbe4df,#24352e);--free:#14a36b;--busy:#d6473b;--unk:#9aa5a0;--brand:#0b3d2e}
+:root{color-scheme:light dark;--bg:light-dark(#f3f6f4,#0d1512);--card:light-dark(#fff,#16221d);--ink:light-dark(#10201a,#e7f0ec);--mute:light-dark(#5b6d66,#93a69e);--line:light-dark(#dbe4df,#24352e);--free:#14a36b;--busy:#d6473b;--unk:#8c9792;--brand:#0b3d2e;--navh:62px}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-header{background:var(--brand);color:#fff;padding:18px 16px 14px}
-header h1{margin:0;font-size:22px}
-header p{margin:2px 0 0;font-size:13px;opacity:.8}
-main{max-width:640px;margin:0 auto;padding:12px}
-section{margin-bottom:18px}
-h2{font-size:15px;margin:10px 4px 8px;color:var(--mute);font-weight:600}
-.row{display:flex;gap:8px;flex-wrap:wrap}
-input{flex:1 1 200px;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
-button{font:inherit;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom))}
+header{background:var(--brand);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;position:sticky;top:0;z-index:1000}
+header h1{margin:0;font-size:19px}
+header .s{color:#cfe5db}
+main{max-width:760px;margin:0 auto;padding:10px}
+.view{display:none}.view.on{display:block}
+h2{font-size:15px;margin:14px 4px 8px;color:var(--mute);font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select{font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+input[type=text]{flex:1 1 180px}
+button,.btn{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
 button.pri{background:var(--brand);color:#fff;border-color:var(--brand)}
-button:focus-visible,input:focus-visible{outline:3px solid #4fc596;outline-offset:2px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px;display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
-.dot{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:15px;line-height:1}
-.dot small{font-size:10px;font-weight:500;opacity:.9}
+header button{background:#ffffff1a;color:#fff;border-color:#ffffff40;min-height:38px;padding:0 10px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #4fc596;outline-offset:2px}
+#map{height:52vh;min-height:300px;border-radius:14px;border:1px solid var(--line);margin:8px 0;z-index:1}
+.pin{width:30px;height:30px;border-radius:50%;color:#fff;font:700 13px/26px system-ui;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px #0006}
+.pin.dc{border-radius:7px}
+.pin.fav{outline:3px solid #ffc107}
 .free{background:var(--free)}.busy{background:var(--busy)}.unk{background:var(--unk)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px;display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start}
+.dot{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:15px;line-height:1}
+.dot small{font-size:10px;font-weight:500}
 .t{font-weight:600}.s{font-size:13px;color:var(--mute)}
-.star{font-size:22px;border:0;background:none;width:44px;padding:0;color:#e0a800}
-.note{font-size:13px;color:var(--mute);padding:4px}
-.bar{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-.toast{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));background:var(--free);color:#fff;padding:14px;border-radius:14px;font-weight:600;box-shadow:0 6px 20px #0004;display:none}
+.kv{font-size:13px;color:var(--mute);margin-top:2px}.kv b{color:var(--ink);font-weight:500}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.acts .btn,.acts button{min-height:36px;font-size:13px;padding:0 10px}
+.star{font-size:22px;border:0;background:none;width:44px;padding:0;color:#e0a800;justify-content:center}
+.note{font-size:13px;color:var(--mute);padding:2px 4px}
 .err{color:var(--busy)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 12px;font-size:14px;cursor:pointer}
+.chip input{width:18px;height:18px;margin:0}
+.opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px}
+.opts label{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:15px;cursor:pointer}
+.opts input{width:20px;height:20px;margin:0}
+.leaflet-popup-content{margin:12px;font:14px/1.4 system-ui}
+.leaflet-popup-content .kv{color:#555}.leaflet-popup-content .kv b{color:#111}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:1000}
+nav button{border:0;border-radius:0;background:none;height:var(--navh);flex-direction:column;justify-content:center;gap:2px;font-size:12px;color:var(--mute)}
+nav button span{font-size:20px}
+nav button.on{color:var(--free);font-weight:600}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(var(--navh) + 12px + env(safe-area-inset-bottom));background:var(--free);color:#fff;padding:14px;border-radius:14px;font-weight:600;box-shadow:0 6px 20px #0004;display:none;z-index:2000}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<header><h1>⚡ Laadpaal Alarm</h1><p>Live status van openbare laadpalen · data: NDW / DOT-NL</p></header>
+<header>
+  <div><h1>⚡ Laadpaal Alarm</h1><div class="s" id="status">Laden…</div></div>
+  <div class="row"><button id="notif">🔔</button><button id="refresh">↻</button></div>
+</header>
+
 <main>
-  <div class="bar">
-    <span id="status" class="s">Nog niet gecontroleerd</span>
-    <span class="row">
-      <button id="notif">Meldingen aan</button>
-      <button id="refresh" class="pri">Ververs</button>
-    </span>
+<!-- KAART -->
+<section class="view on" id="v-map">
+  <form id="sf" class="row">
+    <input type="text" id="q" placeholder="Zoek adres of plaats" autocomplete="street-address">
+    <button class="pri">Zoek</button>
+    <button type="button" id="gps" aria-label="Mijn locatie">📍</button>
+  </form>
+  <div class="chips" style="margin-top:8px">
+    <label class="chip"><input type="checkbox" data-f="onlyFree">Alleen vrij</label>
+    <label class="chip"><input type="checkbox" data-f="dcOnly">Snelladers (DC)</label>
+    <label class="chip">Min. <select data-f="minKw"><option value="0">alle kW</option><option>11</option><option>22</option><option>50</option><option>150</option></select></label>
   </div>
+  <div id="map"></div>
+  <p class="note" id="mnote"></p>
+  <h2>Laadpunten in beeld</h2>
+  <div id="list"></div>
+</section>
 
-  <section>
-    <h2>Mijn favorieten</h2>
-    <div id="favs"></div>
-  </section>
+<!-- FAVORIETEN -->
+<section class="view" id="v-favs">
+  <h2>Mijn favorieten</h2>
+  <div id="favs"></div>
+  <p class="note">Houd de app open: elke minuut wordt gecontroleerd. Gaat een favoriet van bezet naar vrij, dan krijg je een melding, trilling en geluid.</p>
+</section>
 
-  <section>
-    <h2>Laadpalen zoeken</h2>
-    <form id="sf" class="row">
-      <input id="q" placeholder="Adres of straat + plaats" autocomplete="street-address">
-      <button class="pri">Zoek</button>
-      <button type="button" id="gps">📍 Hier</button>
-    </form>
-    <p class="note" id="snote">Zoekt laadpalen binnen ~400 m. Tik ☆ om een favoriet te maken.</p>
-    <div id="results"></div>
-  </section>
-
-  <p class="note">Houd de app open (scherm blijft aan) om meldingen te krijgen: er wordt elke minuut gecontroleerd. Je krijgt een melding zodra een favoriet van "bezet" naar "vrij" gaat.</p>
+<!-- INSTELLINGEN -->
+<section class="view" id="v-set">
+  <h2>Welke gegevens wil je zien?</h2>
+  <div class="opts" id="fieldOpts"></div>
+  <h2>Stekkertypes</h2>
+  <div class="opts" id="connOpts"></div>
+  <h2>Kaartstijl</h2>
+  <div class="row"><select id="tiles" style="flex:1">
+    <option value="osm">OpenStreetMap</option>
+    <option value="light">CARTO licht</option>
+    <option value="dark">CARTO donker</option>
+    <option value="voyager">CARTO Voyager</option>
+  </select></div>
+  <h2>Meldingen</h2>
+  <div class="opts">
+    <label><input type="checkbox" id="nBusy">Ook melden als een favoriet bezet raakt</label>
+    <label><input type="checkbox" id="nSound">Geluid bij melding</label>
+  </div>
+  <p class="note">Bron: NDW / DOT-NL open data (gratis, live). Tarieven komen uit het landelijke OCPI-tarievenbestand; dat is een grote download en wordt alleen geladen als je "Tarief" aanzet. Kaart: © OpenStreetMap-bijdragers, © CARTO.</p>
+</section>
 </main>
+
+<nav>
+  <button data-v="map" class="on"><span>🗺️</span>Kaart</button>
+  <button data-v="favs"><span>★</span>Favorieten</button>
+  <button data-v="set"><span>⚙️</span>Instellingen</button>
+</nav>
 <div class="toast" id="toast"></div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
 const API = 'https://dotnl.ndw.nu/api/rest/geojson/dynamic-road-status/charge-point-data/v1/features?bbox=';
+const TARIFFS = 'https://opendata.ndw.nu/charging_point_tariffs_ocpi.json.gz';
 const PDOK = 'https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?rows=1&q=';
-const POLL_MS = 60000;
+const POLL_MS = 60000, MIN_ZOOM = 12;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} };
 
-let favs = load('lp_favs', []);          // [{id,name,lon,lat}]
-let last = load('lp_last', {});          // id -> {a,t,upd}
-let results = [];
-let swReg = null;
+const FIELDS = [
+  ['address','Adres',1], ['operator','Exploitant',1], ['owner','Eigenaar',0], ['subop','Sub-exploitant',0],
+  ['cpo','CPO-code',0], ['connector','Stekkertype',1], ['format','Kabel of stopcontact',0], ['power','Max. vermogen',1],
+  ['ptype','AC/DC en fases',0], ['split','Uitsplitsing per stekker',0], ['tariff','Tarief (grote download)',0],
+  ['updated','Laatst bijgewerkt',1], ['distance','Afstand',1], ['id','Laadpunt-ID',0], ['coords','Coördinaten',0],
+  ['nav','Knop: navigeer met Google Maps',1]
+];
+const CONN = {IEC_62196_T2:'Type 2', IEC_62196_T2_COMBO:'CCS', CHADEMO:'CHAdeMO', IEC_60309_2_THREE_32:'CEE 32A (3-fase)', IEC_60309_2_SINGLE_16:'CEE 16A', DOMESTIC_F:'Schuko', TESLA_S:'Tesla', IEC_62196_T1:'Type 1', IEC_62196_T1_COMBO:'CCS1'};
+const CONN_KEYS = ['IEC_62196_T2','IEC_62196_T2_COMBO','CHADEMO','other'];
+const PT = {AC1:'AC 1-fase', AC2:'AC 2-fase', AC3:'AC 3-fase', DC:'DC'};
+const FMT = {SOCKET:'stopcontact', CABLE:'vaste kabel'};
+
+const defFields = Object.fromEntries(FIELDS.map(([k,,d]) => [k, !!d]));
+let cfg = Object.assign({fields: defFields, onlyFree: false, dcOnly: false, minKw: 0, conns: {IEC_62196_T2:1,IEC_62196_T2_COMBO:1,CHADEMO:1,other:1}, tiles: 'osm', nBusy: false, nSound: true}, load('lp_cfg', {}));
+cfg.fields = Object.assign({}, defFields, cfg.fields);
+let favs = load('lp_favs', []);
+let last = load('lp_last', {});
+let map = null, layer = null, tileLayer = null;
+let inView = [], byId = new Map(), userPos = null, tariffIdx = null, tariffLoading = null, swReg = null;
+const saveCfg = () => save('lp_cfg', cfg);
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => swReg = r).catch(() => {});
 
-function summarize(f) {
-  const av = f.properties.availabilities || [];
-  const a = av.reduce((s, x) => s + (x.available || 0), 0);
-  const t = av.reduce((s, x) => s + (x.total || 0), 0);
-  const kw = Math.max(0, ...av.map(x => x.power_max || 0)) / 1000;
-  const types = [...new Set(av.map(x => x.connector_type))].map(c => ({IEC_62196_T2:'Type 2',IEC_62196_T2_COMBO:'CCS',CHADEMO:'CHAdeMO'}[c] || c)).join(', ');
-  return {a, t, kw, types, upd: f.properties.last_updated};
+/* ---------- data ---------- */
+function norm(f) {
+  const p = f.properties, av = p.availabilities || [];
+  return {
+    id: f.id, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1],
+    address: p.address, operator: p.operator_name, owner: p.owner_name, subop: p.suboperator_name,
+    cpo: p.cpo_id, upd: p.last_updated,
+    av: av.map(x => ({a: x.available || 0, t: x.total || 0, ct: x.connector_type, cf: x.connector_format, kw: (x.power_max || 0) / 1000, pt: x.power_type, tids: x.tariff_ids || []})),
+    a: av.reduce((s, x) => s + (x.available || 0), 0),
+    t: av.reduce((s, x) => s + (x.total || 0), 0),
+    kw: Math.max(0, ...av.map(x => x.power_max || 0)) / 1000,
+    dc: av.some(x => x.power_type === 'DC')
+  };
+}
+const nameOf = o => (o.address || 'Laadpunt') + (o.operator ? ' · ' + o.operator : '');
+
+async function getBox(w, s, e, n) {
+  const r = await fetch(API + [w, s, e, n].map(x => x.toFixed(6)).join(','), {cache: 'no-store'});
+  if (!r.ok) throw new Error(r.status === 429 ? 'te veel verzoeken, even wachten' : 'NDW gaf fout ' + r.status);
+  return ((await r.json()).features || []).map(norm);
 }
 
-async function getBox(lon, lat, dLon, dLat) {
-  const bbox = [lon - dLon, lat - dLat, lon + dLon, lat + dLat].map(n => n.toFixed(6)).join(',');
-  const r = await fetch(API + bbox, {cache: 'no-store'});
-  if (!r.ok) throw new Error('NDW gaf fout ' + r.status);
-  const j = await r.json();
-  return j.features || [];
+function passes(o) {
+  if (cfg.onlyFree && o.a < 1) return false;
+  if (cfg.dcOnly && !o.dc) return false;
+  if (+cfg.minKw && o.kw < +cfg.minKw) return false;
+  return o.av.some(x => cfg.conns[CONN_KEYS.includes(x.ct) ? x.ct : 'other']);
 }
 
-function dist(lon1, lat1, lon2, lat2) {
-  const k = Math.PI / 180, x = (lon2 - lon1) * k * Math.cos((lat1 + lat2) / 2 * k), y = (lat2 - lat1) * k;
+/* ---------- tarieven ---------- */
+async function loadTariffs() {
+  if (tariffIdx || tariffLoading) return tariffLoading;
+  tariffLoading = (async () => {
+    setStatus('Tarieven downloaden…');
+    const r = await fetch(TARIFFS);
+    if (!r.ok) throw new Error('tarieven ' + r.status);
+    let buf = new Uint8Array(await r.arrayBuffer());
+    if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    let j = JSON.parse(new TextDecoder().decode(buf));
+    const arr = Array.isArray(j) ? j : (j.data || j.tariffs || []);
+    tariffIdx = new Map(arr.map(t => [(t.party_id || '') + '|' + t.id, t]));
+    setStatus('Tarieven geladen (' + tariffIdx.size + ')');
+    renderAll();
+  })().catch(e => { tariffLoading = null; setStatus('Tarieven laden mislukt: ' + e.message, true) });
+  return tariffLoading;
+}
+function tariffText(o) {
+  if (!tariffIdx) { loadTariffs(); return 'laden…' }
+  const party = (o.id.split('-')[1] || o.cpo || '');
+  const ids = [...new Set(o.av.flatMap(x => x.tids))];
+  if (!ids.length) return 'niet opgegeven';
+  const out = ids.map(id => tariffIdx.get(party + '|' + id) || [...tariffIdx.values()].find(t => t.id === id && t.party_id === o.cpo)).filter(Boolean).map(t => {
+    const cur = t.currency === 'EUR' || !t.currency ? '€' : t.currency + ' ';
+    const comps = {};
+    for (const el of t.elements || []) for (const pc of el.price_components || []) if (!(pc.type in comps)) comps[pc.type] = pc;
+    const fmt = pc => cur + (pc.price * (pc.vat != null ? 1 + pc.vat / 100 : 1)).toFixed(2).replace('.', ',');
+    const parts = [];
+    if (comps.ENERGY) parts.push(fmt(comps.ENERGY) + '/kWh');
+    if (comps.TIME) parts.push(fmt(comps.TIME) + '/uur laden');
+    if (comps.PARKING_TIME) parts.push(fmt(comps.PARKING_TIME) + '/uur parkeren');
+    if (comps.FLAT) parts.push('start ' + fmt(comps.FLAT));
+    const vatKnown = Object.values(comps).some(pc => pc.vat != null);
+    return parts.join(', ') + (parts.length ? (vatKnown ? ' (incl. btw)' : ' (excl. btw)') : '');
+  }).filter(Boolean);
+  return out.length ? [...new Set(out)].join(' | ') : 'onbekend';
+}
+
+/* ---------- weergave ---------- */
+function dist(o) {
+  const ref = userPos || (map ? [map.getCenter().lng, map.getCenter().lat] : null);
+  if (!ref) return null;
+  const k = Math.PI / 180, x = (o.lon - ref[0]) * k * Math.cos((o.lat + ref[1]) / 2 * k), y = (o.lat - ref[1]) * k;
   return Math.round(Math.sqrt(x * x + y * y) * 6371000);
 }
-
 function ago(iso) {
-  if (!iso) return '';
+  if (!iso) return '–';
   const m = Math.round((Date.now() - new Date(iso)) / 60000);
   return m < 1 ? 'zojuist' : m < 60 ? m + ' min geleden' : m < 1440 ? Math.round(m / 60) + ' uur geleden' : Math.round(m / 1440) + ' dag(en) geleden';
 }
+const uniq = a => [...new Set(a.filter(Boolean))];
 
-function cardHTML(id, name, info, extra, isFav) {
-  const cls = info == null ? 'unk' : info.a > 0 ? 'free' : 'busy';
-  const big = info == null ? '?' : info.a + '<small>/' + info.t + '</small>';
-  const sub = info == null ? 'Status onbekend' :
-    (info.a > 0 ? info.a + ' vrij' : 'Bezet') + ' · ' + esc(info.types) + (info.kw ? ' · ' + info.kw + ' kW' : '') + ' · ' + ago(info.upd);
-  return `<div class="card"><div class="dot ${cls}">${big}</div>
-    <div><div class="t">${esc(name)}</div><div class="s">${sub}${extra ? ' · ' + esc(extra) : ''}</div></div>
-    <button class="star" data-id="${esc(id)}" aria-label="${isFav ? 'Verwijder favoriet' : 'Maak favoriet'}">${isFav ? '★' : '☆'}</button></div>`;
+function details(o) {
+  const F = cfg.fields, L = [];
+  const kv = (l, v) => v != null && v !== '' && L.push('<div class="kv">' + esc(l) + ': <b>' + esc(v) + '</b></div>');
+  if (F.operator) kv('Exploitant', o.operator);
+  if (F.owner) kv('Eigenaar', o.owner);
+  if (F.subop) kv('Sub-exploitant', o.subop);
+  if (F.cpo) kv('CPO-code', o.cpo);
+  if (F.connector) kv('Stekker', uniq(o.av.map(x => CONN[x.ct] || x.ct)).join(', '));
+  if (F.format) kv('Aansluiting', uniq(o.av.map(x => FMT[x.cf] || x.cf)).join(', '));
+  if (F.power) kv('Max. vermogen', o.kw ? o.kw.toLocaleString('nl-NL') + ' kW' : null);
+  if (F.ptype) kv('Stroom', uniq(o.av.map(x => PT[x.pt] || x.pt)).join(', '));
+  if (F.split && o.av.length) L.push(o.av.map(x => '<div class="kv">• <b>' + x.a + '/' + x.t + ' vrij</b> ' + esc(CONN[x.ct] || x.ct) + ', ' + esc(x.kw) + ' kW ' + esc(PT[x.pt] || x.pt || '') + '</div>').join(''));
+  if (F.tariff) kv('Tarief', tariffText(o));
+  if (F.updated) kv('Bijgewerkt', ago(o.upd));
+  const d = dist(o); if (F.distance && d != null) kv('Afstand', d < 1000 ? d + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km');
+  if (F.id) kv('ID', o.id);
+  if (F.coords) kv('Coördinaten', o.lat.toFixed(5) + ', ' + o.lon.toFixed(5));
+  return L.join('');
+}
+function actions(o) {
+  const isFav = favs.some(f => f.id === o.id);
+  let h = '<div class="acts"><button data-star="' + esc(o.id) + '">' + (isFav ? '★ Favoriet' : '☆ Volg') + '</button>';
+  if (cfg.fields.nav) h += '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + o.lat + ',' + o.lon + '">🧭 Navigeer</a>';
+  return h + '</div>';
+}
+const cls = o => o == null || !o.t ? 'unk' : o.a > 0 ? 'free' : 'busy';
+function card(o, isFav) {
+  const big = o && o.t ? o.a + '<small>/' + o.t + '</small>' : '?';
+  const title = cfg.fields.address ? (o.address || 'Laadpunt') : (o.operator || 'Laadpunt');
+  return '<div class="card"><div class="dot ' + cls(o) + '">' + big + '</div><div><div class="t">' + esc(title) + '</div>' +
+    '<div class="s">' + (o.t ? (o.a > 0 ? o.a + ' vrij' : 'Alles bezet') : 'Status onbekend') + '</div>' + details(o) + actions(o) + '</div>' +
+    '<button class="star" data-star="' + esc(o.id) + '" aria-label="favoriet">' + (isFav ? '★' : '☆') + '</button></div>';
 }
 
 function renderFavs() {
-  $('favs').innerHTML = favs.length ? favs.map(f => cardHTML(f.id, f.name, last[f.id], '', true)).join('')
-    : '<p class="note">Nog geen favorieten. Zoek hieronder een laadpaal en tik ☆.</p>';
+  $('favs').innerHTML = favs.length ? favs.map(f => card(last[f.id] || {id: f.id, address: f.name, lon: f.lon, lat: f.lat, av: [], a: 0, t: 0}, true)).join('')
+    : '<p class="note">Nog geen favorieten. Tik op de kaart op een laadpunt en kies ☆ Volg.</p>';
+}
+function renderList() {
+  const shown = inView.filter(passes).sort((a, b) => dist(a) - dist(b));
+  $('list').innerHTML = shown.slice(0, 60).map(o => card(o, favs.some(f => f.id === o.id))).join('') ||
+    '<p class="note">Geen laadpunten die aan je filters voldoen in dit kaartgebied.</p>';
+  if (shown.length > 60) $('list').insertAdjacentHTML('beforeend', '<p class="note">+ ' + (shown.length - 60) + ' meer op de kaart</p>');
+}
+function renderAll() { drawMarkers(); renderList(); renderFavs() }
+
+/* ---------- kaart ---------- */
+const TILES = {
+  osm: ['https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', '© OpenStreetMap-bijdragers'],
+  light: ['https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', '© OpenStreetMap, © CARTO'],
+  dark: ['https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', '© OpenStreetMap, © CARTO'],
+  voyager: ['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', '© OpenStreetMap, © CARTO']
+};
+function setTiles() {
+  if (!map) return;
+  if (tileLayer) map.removeLayer(tileLayer);
+  const [u, a] = TILES[cfg.tiles] || TILES.osm;
+  tileLayer = L.tileLayer(u, {maxZoom: 19, attribution: a}).addTo(map);
+}
+function drawMarkers() {
+  if (!layer) return;
+  layer.clearLayers();
+  for (const o of inView.filter(passes)) {
+    const fav = favs.some(f => f.id === o.id);
+    const icon = L.divIcon({className: '', iconSize: [30, 30], iconAnchor: [15, 15],
+      html: '<div class="pin ' + cls(o) + (o.dc ? ' dc' : '') + (fav ? ' fav' : '') + '">' + (o.t ? o.a : '?') + '</div>'});
+    L.marker([o.lat, o.lon], {icon}).bindPopup(() => '<div class="t">' + esc(o.address || 'Laadpunt') + '</div><div class="s">' +
+      (o.t ? o.a + ' van ' + o.t + ' vrij' : 'Status onbekend') + '</div>' + details(o) + actions(o), {maxWidth: 280}).addTo(layer);
+  }
+}
+let mvTimer;
+async function loadView() {
+  if (!map) return;
+  if (map.getZoom() < MIN_ZOOM) { inView = []; drawMarkers(); renderList(); $('mnote').textContent = 'Zoom verder in om laadpunten te zien.'; return }
+  const b = map.getBounds();
+  let w = b.getWest(), s = b.getSouth(), e = b.getEast(), n = b.getNorth();
+  if ((e - w) * (n - s) > 0.95) { const c = map.getCenter(); w = c.lng - .45; e = c.lng + .45; s = c.lat - .5; n = c.lat + .5 }
+  $('mnote').textContent = 'Laadpunten ophalen…';
+  try {
+    inView = await getBox(w, s, e, n);
+    byId = new Map(inView.map(o => [o.id, o]));
+    const free = inView.filter(passes);
+    $('mnote').textContent = free.length + ' laadlocaties getoond (' + free.reduce((t, o) => t + o.a, 0) + ' punten vrij). Rond = AC, vierkant = snellader.' + (inView.length >= 1000 ? ' Max. 1000 bereikt: zoom in.' : '');
+    drawMarkers(); renderList();
+  } catch (err) { $('mnote').innerHTML = '<span class="err">Kon de laadpaaldata niet ophalen (' + esc(err.message) + ').</span>' }
+  try { const c = map.getCenter(); save('lp_view', [c.lat, c.lng, map.getZoom()]) } catch {}
+}
+function initMap() {
+  if (!window.L) { $('mnote').innerHTML = '<span class="err">Kaartbibliotheek kon niet laden.</span>'; return }
+  const v = load('lp_view', null) || (favs[0] ? [favs[0].lat, favs[0].lon, 16] : [52.0907, 5.1214, 14]);
+  map = L.map('map', {zoomControl: true}).setView([v[0], v[1]], v[2]);
+  setTiles();
+  layer = L.layerGroup().addTo(map);
+  map.on('moveend', () => { clearTimeout(mvTimer); mvTimer = setTimeout(loadView, 400) });
+  loadView();
 }
 
-function renderResults(origin) {
-  $('results').innerHTML = results.map(f => {
-    const [lon, lat] = f.geometry.coordinates;
-    const d = origin ? dist(origin[0], origin[1], lon, lat) + ' m' : '';
-    return cardHTML(f.id, f.properties.address + ' (' + (f.properties.operator_name || f.properties.cpo_id) + ')', summarize(f), d, favs.some(x => x.id === f.id));
-  }).join('');
-}
-
+/* ---------- favorieten & meldingen ---------- */
 document.addEventListener('click', e => {
-  const b = e.target.closest('.star'); if (!b) return;
-  const id = b.dataset.id, i = favs.findIndex(f => f.id === id);
+  const b = e.target.closest('[data-star]'); if (!b) return;
+  const id = b.dataset.star, i = favs.findIndex(f => f.id === id);
   if (i >= 0) favs.splice(i, 1);
-  else {
-    const f = results.find(r => r.id === id); if (!f) return;
-    favs.push({id, name: f.properties.address + ' (' + (f.properties.operator_name || f.properties.cpo_id) + ')', lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1]});
-    last[id] = summarize(f);
-  }
-  save('lp_favs', favs); save('lp_last', last); renderFavs(); renderResults(window._origin);
+  else { const o = byId.get(id) || last[id]; if (!o) return; favs.push({id, name: nameOf(o), lon: o.lon, lat: o.lat}); last[id] = o }
+  save('lp_favs', favs); save('lp_last', last);
+  if (map) map.closePopup();
+  renderAll();
 });
-
-async function searchAt(lon, lat) {
-  window._origin = [lon, lat];
-  $('snote').textContent = 'Laadpalen ophalen…';
-  try {
-    const feats = await getBox(lon, lat, 0.006, 0.0036);
-    results = feats.sort((a, b) => dist(lon, lat, ...a.geometry.coordinates) - dist(lon, lat, ...b.geometry.coordinates)).slice(0, 30);
-    $('snote').textContent = results.length ? results.length + ' laadlocaties gevonden. Tik ☆ om te volgen.' : 'Geen openbare laadpalen gevonden binnen ~400 m.';
-    renderResults(window._origin);
-  } catch (err) {
-    $('snote').innerHTML = '<span class="err">Kon de laadpaaldata niet ophalen (' + esc(err.message) + ').</span>';
-  }
-}
-
-$('sf').addEventListener('submit', async e => {
-  e.preventDefault();
-  const q = $('q').value.trim(); if (!q) return;
-  $('snote').textContent = 'Adres zoeken…';
-  try {
-    const r = await fetch(PDOK + encodeURIComponent(q));
-    const doc = (await r.json()).response.docs[0];
-    if (!doc) { $('snote').textContent = 'Adres niet gevonden. Probeer straat + plaats.'; return; }
-    const m = doc.centroide_ll.match(/POINT\(([\d.]+) ([\d.]+)\)/);
-    $('q').value = doc.weergavenaam;
-    searchAt(+m[1], +m[2]);
-  } catch { $('snote').innerHTML = '<span class="err">Adres zoeken mislukt.</span>'; }
-});
-
-$('gps').addEventListener('click', () => {
-  if (!navigator.geolocation) return;
-  $('snote').textContent = 'Locatie bepalen…';
-  navigator.geolocation.getCurrentPosition(p => searchAt(p.coords.longitude, p.coords.latitude),
-    () => $('snote').innerHTML = '<span class="err">Geen toegang tot je locatie.</span>', {enableHighAccuracy: true, timeout: 15000});
-});
-
-async function notify(title, body) {
-  const t = $('toast'); t.textContent = title + ' — ' + body; t.style.display = 'block';
-  setTimeout(() => t.style.display = 'none', 8000);
-  try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]) } catch {}
-  try { beep() } catch {}
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  const opts = {body, icon: 'icon.png', tag: 'lp-' + title, renotify: true};
-  try { if (swReg) return await swReg.showNotification(title, opts) } catch {}
-  try { new Notification(title, opts) } catch {}
-}
 
 let ac;
 function beep() {
   ac = ac || new (window.AudioContext || window.webkitAudioContext)();
   [0, .25, .5].forEach(d => { const o = ac.createOscillator(), g = ac.createGain();
-    o.frequency.value = 880; g.gain.value = .15; o.connect(g).connect(ac.destination);
-    o.start(ac.currentTime + d); o.stop(ac.currentTime + d + .15) });
+    o.frequency.value = 880; g.gain.value = .15; o.connect(g).connect(ac.destination); o.start(ac.currentTime + d); o.stop(ac.currentTime + d + .15) });
 }
+async function notify(title, body) {
+  const t = $('toast'); t.textContent = title + ' — ' + body; t.style.display = 'block';
+  setTimeout(() => t.style.display = 'none', 8000);
+  try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]) } catch {}
+  if (cfg.nSound) try { beep() } catch {}
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const opts = {body, icon: 'icon.png', tag: 'lp-' + body, renotify: true};
+  try { if (swReg) return await swReg.showNotification(title, opts) } catch {}
+  try { new Notification(title, opts) } catch {}
+}
+function setStatus(txt, bad) { $('status').innerHTML = bad ? '⚠️ ' + esc(txt) : esc(txt) }
 
 async function check() {
-  if (!favs.length) { $('status').textContent = 'Voeg favorieten toe om te volgen'; renderFavs(); return; }
-  $('status').textContent = 'Controleren…';
-  let ok = 0;
+  let ok = 0, fail = 0;
   for (const f of favs) {
     try {
-      const feats = await getBox(f.lon, f.lat, 0.0008, 0.0005);
-      const hit = feats.find(x => x.id === f.id); if (!hit) continue;
-      const now = summarize(hit), prev = last[f.id];
-      if (prev && prev.a === 0 && now.a > 0) notify('Laadpaal vrij!', f.name + ': ' + now.a + ' van ' + now.t + ' vrij');
-      last[f.id] = now; ok++;
-    } catch {}
+      const hit = (await getBox(f.lon - .0008, f.lat - .0005, f.lon + .0008, f.lat + .0005)).find(x => x.id === f.id);
+      if (!hit) continue;
+      const prev = last[f.id];
+      if (prev && prev.t && prev.a === 0 && hit.a > 0) notify('Laadpaal vrij!', f.name + ': ' + hit.a + ' van ' + hit.t + ' vrij');
+      if (cfg.nBusy && prev && prev.a > 0 && hit.a === 0) notify('Laadpaal bezet', f.name + ' is nu helemaal bezet');
+      last[f.id] = hit; byId.set(f.id, hit); ok++;
+    } catch { fail++ }
   }
   save('lp_last', last); renderFavs();
   const tm = new Date().toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});
-  $('status').innerHTML = ok ? 'Gecontroleerd om ' + tm + ' · elke minuut' : '<span class="err">Controle mislukt om ' + tm + '</span>';
+  if (!favs.length) setStatus('Geen favorieten · ' + tm);
+  else setStatus(fail && !ok ? 'Controle mislukt om ' + tm : favs.length + ' favoriet(en) gecontroleerd om ' + tm, fail && !ok);
 }
+async function refreshAll() { await check(); loadView() }
 
-$('refresh').addEventListener('click', check);
+/* ---------- instellingen ---------- */
+$('fieldOpts').innerHTML = FIELDS.map(([k, l]) => '<label><input type="checkbox" data-field="' + k + '"' + (cfg.fields[k] ? ' checked' : '') + '>' + esc(l) + '</label>').join('');
+$('connOpts').innerHTML = CONN_KEYS.map(k => '<label><input type="checkbox" data-conn="' + k + '"' + (cfg.conns[k] ? ' checked' : '') + '>' + (k === 'other' ? 'Overige' : CONN[k]) + '</label>').join('');
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.field) { cfg.fields[el.dataset.field] = el.checked; if (el.dataset.field === 'tariff' && el.checked) loadTariffs() }
+  else if (el.dataset.conn) cfg.conns[el.dataset.conn] = el.checked ? 1 : 0;
+  else if (el.dataset.f) cfg[el.dataset.f] = el.type === 'checkbox' ? el.checked : el.value;
+  else if (el.id === 'tiles') { cfg.tiles = el.value; setTiles() }
+  else if (el.id === 'nBusy' || el.id === 'nSound') cfg[el.id] = el.checked;
+  else return;
+  saveCfg(); renderAll();
+});
+document.querySelectorAll('[data-f]').forEach(el => el.type === 'checkbox' ? el.checked = !!cfg[el.dataset.f] : el.value = String(cfg[el.dataset.f]));
+$('tiles').value = cfg.tiles; $('nBusy').checked = cfg.nBusy; $('nSound').checked = cfg.nSound;
+
+/* ---------- navigatie, zoeken ---------- */
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + b.dataset.v));
+  if (b.dataset.v === 'map' && map) setTimeout(() => map.invalidateSize(), 50);
+  if (b.dataset.v === 'favs') renderFavs();
+  window.scrollTo(0, 0);
+}));
+$('sf').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('q').value.trim(); if (!q || !map) return;
+  $('mnote').textContent = 'Adres zoeken…';
+  try {
+    const doc = (await (await fetch(PDOK + encodeURIComponent(q))).json()).response.docs[0];
+    if (!doc) { $('mnote').textContent = 'Adres niet gevonden.'; return }
+    const m = doc.centroide_ll.match(/POINT\(([\d.]+) ([\d.]+)\)/);
+    $('q').value = doc.weergavenaam; userPos = null;
+    map.setView([+m[2], +m[1]], doc.type === 'adres' ? 17 : doc.type === 'weg' ? 16 : 14);
+  } catch { $('mnote').innerHTML = '<span class="err">Adres zoeken mislukt.</span>' }
+});
+let meMarker;
+$('gps').addEventListener('click', () => {
+  if (!navigator.geolocation || !map) return;
+  $('mnote').textContent = 'Locatie bepalen…';
+  navigator.geolocation.getCurrentPosition(p => {
+    userPos = [p.coords.longitude, p.coords.latitude];
+    if (meMarker) map.removeLayer(meMarker);
+    meMarker = L.circleMarker([userPos[1], userPos[0]], {radius: 8, color: '#fff', weight: 3, fillColor: '#2a7de1', fillOpacity: 1}).addTo(map);
+    map.setView([userPos[1], userPos[0]], 16);
+  }, () => $('mnote').innerHTML = '<span class="err">Geen toegang tot je locatie.</span>', {enableHighAccuracy: true, timeout: 15000});
+});
+$('refresh').addEventListener('click', refreshAll);
 $('notif').addEventListener('click', async () => {
   try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume() } catch {}
-  if ('Notification' in window) {
-    const p = await Notification.requestPermission();
-    $('notif').textContent = p === 'granted' ? 'Meldingen aan ✓' : 'Meldingen geweigerd';
-    if (p === 'granted') notify('Test', 'Zo ziet een melding eruit');
-  } else {
-    $('notif').textContent = 'Alleen geluid/trillen';
-    $('snote').textContent = 'Op iPhone: zet de app eerst op je beginscherm (Deel → Zet op beginscherm) en open hem daar.';
-  }
+  if (!('Notification' in window)) { setStatus('Meldingen: zet de app eerst op je beginscherm', true); return }
+  const p = await Notification.requestPermission();
+  $('notif').textContent = p === 'granted' ? '🔔✓' : '🔕';
+  if (p === 'granted') notify('Test', 'Zo ziet een melding eruit');
 });
-if ('Notification' in window && Notification.permission === 'granted') $('notif').textContent = 'Meldingen aan ✓';
+if ('Notification' in window && Notification.permission === 'granted') $('notif').textContent = '🔔✓';
 
-let lock;
-async function keepAwake() { try { lock = await navigator.wakeLock?.request('screen') } catch {} }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); check() } });
+async function keepAwake() { try { await navigator.wakeLock?.request('screen') } catch {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); refreshAll() } });
 
-renderFavs(); keepAwake(); check();
-setInterval(check, POLL_MS);
+if (cfg.fields.tariff) loadTariffs();
+renderFavs(); initMap(); keepAwake(); check();
+setInterval(refreshAll, POLL_MS);
 }
 </script>
 </body>
