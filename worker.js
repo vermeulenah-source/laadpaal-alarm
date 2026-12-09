@@ -77,7 +77,7 @@ async function getJSON(env, key, def) {
 }
 
 // ---------- elke minuut: favorieten controleren ----------
-export async function checkAll(env) {
+async function checkAll(env) {
   if (!env.LP) return;
   const devices = await getJSON(env, 'devices', {});
   const ids = Object.keys(devices);
@@ -134,7 +134,7 @@ async function hmac(key, data) {
 }
 async function hash(s) { return b64u(await crypto.subtle.digest('SHA-256', enc.encode(s))).slice(0, 22) }
 
-export async function vapidKeys(env) {
+async function vapidKeys(env) {
   const stored = await getJSON(env, 'vapid', null);
   if (stored) return stored;
   const kp = await crypto.subtle.generateKey({name: 'ECDSA', namedCurve: 'P-256'}, true, ['sign', 'verify']);
@@ -152,7 +152,7 @@ async function vapidHeader(env, endpoint) {
   return 'vapid t=' + header + '.' + claims + '.' + b64u(sig) + ', k=' + keys.pub;
 }
 
-export async function encryptPayload(sub, payload) {
+async function encryptPayload(sub, payload) {
   const uaPublic = unb64u(sub.keys.p256dh), authSecret = unb64u(sub.keys.auth);
   const local = await crypto.subtle.generateKey({name: 'ECDH', namedCurve: 'P-256'}, true, ['deriveBits']);
   const asPublic = new Uint8Array(await crypto.subtle.exportKey('raw', local.publicKey));
@@ -170,7 +170,7 @@ export async function encryptPayload(sub, payload) {
   return concat(salt, rs, new Uint8Array([asPublic.length]), asPublic, cipher);
 }
 
-export async function sendPush(env, sub, msg) {
+async function sendPush(env, sub, msg) {
   try {
     const body = await encryptPayload(sub, JSON.stringify({...msg, url: APP_URL}));
     const r = await fetch(sub.endpoint, {
