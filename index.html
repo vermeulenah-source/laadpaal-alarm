@@ -29,6 +29,7 @@ button.pri{background:var(--brand);color:#fff;border-color:var(--brand)}
 header button{background:#ffffff1a;color:#fff;border-color:#ffffff40;min-height:38px;padding:0 10px}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #4fc596;outline-offset:2px}
 #map{height:52vh;min-height:300px;border-radius:14px;border:1px solid var(--line);margin:8px 0;z-index:1}
+.darktiles{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}
 .pin{width:30px;height:30px;border-radius:50%;color:#fff;font:700 13px/26px system-ui;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px #0006}
 .pin.dc{border-radius:7px}
 .pin.fav{outline:3px solid #ffc107}
@@ -102,16 +103,17 @@ nav button.on{color:var(--free);font-weight:600}
   <h2>Kaartstijl</h2>
   <div class="row"><select id="tiles" style="flex:1">
     <option value="osm">OpenStreetMap</option>
-    <option value="light">CARTO licht</option>
-    <option value="dark">CARTO donker</option>
-    <option value="voyager">CARTO Voyager</option>
+    <option value="osmdark">OpenStreetMap donker</option>
+    <option value="hot">OpenStreetMap Humanitair (rustig)</option>
+    <option value="esri">Esri straten</option>
+    <option value="sat">Satelliet (Esri)</option>
   </select></div>
   <h2>Meldingen</h2>
   <div class="opts">
     <label><input type="checkbox" id="nBusy">Ook melden als een favoriet bezet raakt</label>
     <label><input type="checkbox" id="nSound">Geluid bij melding</label>
   </div>
-  <p class="note">Bron: NDW / DOT-NL open data (gratis, live). Tarieven komen uit het landelijke OCPI-tarievenbestand; dat is een grote download en wordt alleen geladen als je "Tarief" aanzet. Kaart: © OpenStreetMap-bijdragers, © CARTO.</p>
+  <p class="note">Bron: NDW / DOT-NL open data (gratis, live). Tarieven komen uit het landelijke OCPI-tarievenbestand; dat is een grote download en wordt alleen geladen als je "Tarief" aanzet. Kaart: © OpenStreetMap-bijdragers, © Esri.</p>
 </section>
 </main>
 
@@ -291,16 +293,20 @@ function renderAll() { drawMarkers(); renderList(); renderFavs() }
 
 /* ---------- kaart ---------- */
 const TILES = {
-  osm: ['https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', '© OpenStreetMap-bijdragers'],
-  light: ['https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', '© OpenStreetMap, © CARTO'],
-  dark: ['https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', '© OpenStreetMap, © CARTO'],
-  voyager: ['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', '© OpenStreetMap, © CARTO']
+  osm: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', '© OpenStreetMap-bijdragers'],
+  osmdark: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', '© OpenStreetMap-bijdragers', 'darktiles'],
+  hot: ['https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', '© OpenStreetMap-bijdragers, HOT'],
+  esri: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', 'Kaart © Esri'],
+  sat: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Beelden © Esri']
 };
 function setTiles() {
   if (!map) return;
   if (tileLayer) map.removeLayer(tileLayer);
-  const [u, a] = TILES[cfg.tiles] || TILES.osm;
-  tileLayer = L.tileLayer(u, {maxZoom: 19, attribution: a}).addTo(map);
+  if (!TILES[cfg.tiles]) cfg.tiles = 'osm';
+  const [u, a, c] = TILES[cfg.tiles];
+  tileLayer = L.tileLayer(u, {maxZoom: 19, attribution: a, className: c || ''}).addTo(map);
+  let errs = 0;
+  tileLayer.on('tileerror', () => { if (++errs === 6 && cfg.tiles !== 'osm') { $('mnote').textContent = 'Deze kaartstijl laadt niet op je toestel; terug naar OpenStreetMap.'; cfg.tiles = 'osm'; $('tiles').value = 'osm'; saveCfg(); setTiles() } });
 }
 function drawMarkers() {
   if (!layer) return;
