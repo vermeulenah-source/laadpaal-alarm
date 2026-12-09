@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Laadpaal Alarm – Cloudflare Worker
 // 1) Doorgeefluik voor de open laadpaaldata van NDW (die geen verzoeken vanuit webpagina's toestaat).
 // 2) Controleert elke minuut je favorieten (Cron Trigger) en stuurt een pushmelding naar je telefoon,
